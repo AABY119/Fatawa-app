@@ -1,0 +1,6 @@
+{
+  "name": "SoundVault",
+  "description": "Choose, upload, organize, and stream your audio tracks and music library with Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

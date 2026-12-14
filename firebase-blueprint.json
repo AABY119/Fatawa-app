@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "AudioTrack": {
+      "title": "AudioTrack",
+      "description": "Metadata for an audio file uploaded or tracked by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Track title (1-120 chars)."
+        },
+        "artist": {
+          "type": "string",
+          "description": "Artist or creator name (1-100 chars)."
+        },
+        "album": {
+          "type": "string",
+          "description": "Optional album or collection name (0-100 chars)."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original picked file display name (1-180 chars)."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Audio MIME type such as audio/mpeg or audio/mp4."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Music", "Beats", "Voice", "Podcast", "Other"],
+          "description": "User-assignable audio category."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Audio duration in milliseconds."
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "description": "Audio file size in bytes."
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Number of binary Blob chunks stored in Firestore subcollection."
+        },
+        "storageMode": {
+          "type": "string",
+          "enum": ["CLOUD_CHUNKS", "METADATA_LOCAL_CACHE"],
+          "description": "Indicates whether binary chunks are stored in Firestore or cached locally."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the user starred this track."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when uploaded; clients must write FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated; clients must write FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "artist",
+        "fileName",
+        "mimeType",
+        "category",
+        "durationMs",
+        "sizeBytes",
+        "chunkCount",
+        "storageMode",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AudioChunk": {
+      "title": "AudioChunk",
+      "description": "Immutable binary audio chunk stored under an AudioTrack.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "trackId": {
+          "type": "string",
+          "description": "Parent AudioTrack document ID."
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based sequential chunk index."
+        },
+        "data": {
+          "type": "string",
+          "format": "byte",
+          "description": "Raw binary audio slice stored as Firestore Blob (<= 786432 bytes)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when chunk was written."
+        }
+      },
+      "required": [
+        "userId",
+        "trackId",
+        "chunkIndex",
+        "data",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tracks/{trackId}": {
+      "schema": {
+        "$ref": "#/entities/AudioTrack"
+      },
+      "description": "User-scoped audio tracks library."
+    },
+    "/users/{userId}/tracks/{trackId}/chunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/AudioChunk"
+      },
+      "description": "Sequential binary audio chunks for cloud playback across sessions."
+    }
+  }
+}

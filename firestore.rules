@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidAudioTrack(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.artist is string &&
+             data.artist.size() >= 1 &&
+             data.artist.size() <= 100 &&
+             (!('album' in data) || (data.album is string && data.album.size() <= 100)) &&
+             data.fileName is string &&
+             data.fileName.size() >= 1 &&
+             data.fileName.size() <= 180 &&
+             data.mimeType is string &&
+             data.mimeType.size() >= 1 &&
+             data.mimeType.size() <= 80 &&
+             data.category is string &&
+             data.category in ['Music', 'Beats', 'Voice', 'Podcast', 'Other'] &&
+             data.durationMs is int &&
+             data.durationMs >= 0 &&
+             data.durationMs <= 86400000 &&
+             data.sizeBytes is int &&
+             data.sizeBytes > 0 &&
+             data.sizeBytes <= 1073741824 &&
+             data.chunkCount is int &&
+             data.chunkCount >= 0 &&
+             data.chunkCount <= 24 &&
+             data.storageMode is string &&
+             data.storageMode in ['CLOUD_CHUNKS', 'METADATA_LOCAL_CACHE'] &&
+             data.favorite is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAudioChunk(data, userId, trackId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.trackId is string &&
+             data.trackId == trackId &&
+             data.chunkIndex is int &&
+             data.chunkIndex >= 0 &&
+             data.chunkIndex < 24 &&
+             data.data is bytes &&
+             data.data.size() > 0 &&
+             data.data.size() <= 786432 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/tracks/{trackId} {
+      allow get: if isOwner(userId) && isValidId(trackId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(trackId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'artist', 'fileName', 'mimeType',
+                         'category', 'durationMs', 'sizeBytes', 'chunkCount',
+                         'storageMode', 'favorite', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'artist', 'album', 'fileName', 'mimeType',
+                         'category', 'durationMs', 'sizeBytes', 'chunkCount',
+                         'storageMode', 'favorite', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAudioTrack(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(trackId) &&
+                       isValidAudioTrack(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().fileName == existing().fileName &&
+                       incoming().mimeType == existing().mimeType &&
+                       incoming().sizeBytes == existing().sizeBytes &&
+                       incoming().durationMs == existing().durationMs &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'artist', 'album', 'category', 'favorite',
+                         'chunkCount', 'storageMode', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(trackId);
+
+      match /chunks/{chunkId} {
+        allow get: if isOwner(userId) && isValidId(trackId) && isValidId(chunkId);
+        allow list: if isOwner(userId) && isValidId(trackId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(trackId) &&
+                         isValidId(chunkId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'trackId', 'chunkIndex', 'data', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'trackId', 'chunkIndex', 'data', 'createdAt'
+                         ]) &&
+                         isValidAudioChunk(incoming(), userId, trackId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/tracks/$(trackId));
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(trackId) && isValidId(chunkId);
+      }
+    }
+  }
+}
